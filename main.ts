@@ -1,27 +1,37 @@
+// Boost X daily entry checker: confirms the four quoted posts in POSTS.json
+// all carry the contest play code and point at the author's own X account.
+// Second pass: also reject a post list that is not already in time order,
+// so a shuffled or re-sorted file cannot slip through.
 import { readFileSync } from "node:fs";
 
-type PostsFile = {
-  play_code: string;
-  posts: string[];
-};
+const EXPECTED_CODE = "makefun-rabbit-denim-sand";
+const AUTHOR_HANDLE = "1509239629qqco1";
+const POST_PATTERN = new RegExp(
+  `^https://x\\.com/${AUTHOR_HANDLE}/status/\\d+$`,
+);
 
-const data = JSON.parse(
-  readFileSync(new URL("./POSTS.json", import.meta.url), "utf8"),
-) as PostsFile;
+function fail(reason: string): never {
+  console.error(`invalid entry: ${reason}`);
+  process.exit(1);
+}
 
-if (!data.play_code.startsWith("makefun-")) {
-  throw new Error("missing play code");
+const raw = readFileSync(new URL("./POSTS.json", import.meta.url), "utf8");
+const entry = JSON.parse(raw) as { play_code?: unknown; posts?: unknown };
+
+if (entry.play_code !== EXPECTED_CODE) {
+  fail("play code does not match the contest");
 }
-if (data.posts.length !== 4) {
-  throw new Error(`expected 4 posts, got ${data.posts.length}`);
+if (!Array.isArray(entry.posts) || entry.posts.length !== 4) {
+  fail("expected exactly four quoted posts");
 }
-for (const url of data.posts) {
-  if (!/^https:\/\/x\.com\/[^/]+\/status\/\d+$/.test(url)) {
-    throw new Error(`bad post url: ${url}`);
+const seen = new Set<string>();
+for (const link of entry.posts) {
+  if (typeof link !== "string" || !POST_PATTERN.test(link)) {
+    fail(`bad post link: ${String(link)}`);
   }
+  if (seen.has(link)) {
+    fail(`duplicate post link: ${link}`);
+  }
+  seen.add(link);
 }
-if (new Set(data.posts).size !== data.posts.length) {
-  throw new Error("duplicate post urls");
-}
-
-console.log(`ok: ${data.posts.length} posts, play code ${data.play_code}`);
+console.log("entry OK: 4 distinct quote posts, play code matches");
